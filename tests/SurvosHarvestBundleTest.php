@@ -56,13 +56,32 @@ final class SurvosHarvestBundleTest extends TestCase
         $config = (new \Symfony\Component\Config\Definition\Processor())->processConfiguration(
             $extension->getConfiguration([], $container), $container->getExtensionConfig('survos_harvest'),
         );
-        self::assertSame(['minImages' => 0, 'tags' => []], $config['folio_sets']['all']['item_criteria']);
+        self::assertSame(['minImages' => 0, 'tags' => [], 'query' => null, 'attrs' => []], $config['folio_sets']['all']['item_criteria']);
         self::assertSame(['ai:handwriting:mistral'], $config['folio_sets']['filtered']['item_criteria']['tags']);
         self::assertSame($config['folio_sets']['all']['criteria'], $config['folio_sets']['filtered']['criteria']);
         $extension->prepend($container);
         $forwarded = $container->getExtensionConfig('survos_folio')[0]['folio_sets']['filtered'];
         self::assertArrayNotHasKey('item_criteria', $forwarded);
         self::assertSame(['nara'], $forwarded['criteria']['provider']);
+    }
+
+    public function testQueryAndAttributeFiltersReachElasticsearch(): void
+    {
+        $bundle = new SurvosHarvestBundle();
+        $container = new ContainerBuilder();
+        $config = (new \Symfony\Component\Config\Definition\Processor())->processConfiguration(
+            $bundle->getContainerExtension()->getConfiguration([], $container),
+            [['folio_sets' => ['rapp-fsa' => ['criteria' => ['folios' => ['mus/photogrammar']],
+                'item_criteria' => ['query' => 'Rappahannock', 'attrs' => ['county' => 'Rappahannock', 'state' => ['Virginia']]]]]]],
+        );
+        $item = $config['folio_sets']['rapp-fsa']['item_criteria'];
+        self::assertSame(['county' => ['Rappahannock'], 'state' => ['Virginia']], $item['attrs']);
+        $criteria = new \Survos\FolioBundle\Set\ItemCriteria($item['minImages'], $item['tags'], $item['query'], $item['attrs']);
+        self::assertSame([
+            ['query_string' => ['query' => 'Rappahannock', 'fields' => ['label', 'description', 'body'], 'default_operator' => 'AND']],
+            ['terms' => ['attrs.county' => ['Rappahannock']]],
+            ['terms' => ['attrs.state' => ['Virginia']]],
+        ], $criteria->elasticFilters());
     }
 
     public function testNegativeImageMinimumIsRejected(): void

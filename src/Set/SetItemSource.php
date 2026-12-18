@@ -25,7 +25,7 @@ final readonly class SetItemSource
         $set = $this->sets[$setCode] ?? throw new \InvalidArgumentException(sprintf('Unknown Harvest folio set "%s".', $setCode));
         $criteria = $set['item_criteria'];
 
-        return new ItemCriteria($criteria['minImages'], $criteria['tags']);
+        return new ItemCriteria($criteria['minImages'], $criteria['tags'], $criteria['query'] ?? null, $criteria['attrs'] ?? []);
     }
 
     public function core(string $setCode): string
